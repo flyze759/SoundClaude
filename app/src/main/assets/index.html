@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Вайбволна</title>
+<meta name="claude:search" content="Музыкальный плеер и песочница для вайбкодинга на одной странице. Можно слушать встроенный лоу-фай или свои аудиофайлы и просить Claude писать мини-приложения с живым превью.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@700&display=swap">
+<style>
+:root{--bg:#f0eefc;--panel:#fff;--ink:#1b1640;--mute:#625d85;--line:#d9d4f3;--acc:#4b3df0;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17123a;--panel:#221c4f;--ink:#efecff;--mute:#a9a3d6;--line:#3a3278;--acc:#72f2cc;--on:#102b30;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17123a;--panel:#221c4f;--ink:#efecff;--mute:#a9a3d6;--line:#3a3278;--acc:#72f2cc;--on:#102b30;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Golos Text',system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px 16px 390px}
+h1{font:700 24px 'Unbounded',system-ui,sans-serif;margin:0 0 14px}
+textarea{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit}
+button,.btn{font:600 15px 'Golos Text',system-ui,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 14px;cursor:pointer}
+.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#view,#code{display:block;width:100%;height:52vh;border:1px solid var(--line);border-radius:12px}
+#view{background:#fff}
+#code{font:13px/1.5 ui-monospace,monospace}
+#msg{color:var(--mute);margin:8px 0;min-height:1.4em}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:0 12px env(safe-area-inset-bottom,0px)}
+canvas{display:block;width:100%;height:46px}
+#name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+input[type=range]{accent-color:var(--acc);flex:1;min-width:70px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+#scf{width:100%;height:120px;border:0}
+input:not([type=range]):not([type=file]){flex:1;min-width:0;width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font:inherit}
+</style>
+<script src="https://w.soundcloud.com/player/api.js"></script>
+</head>
+<body>
+<main>
+<h1>〰 вайбволна</h1>
+<textarea id="ask" rows="3" aria-label="Что накодить" placeholder="Что накодить? Например: «змейка» с управлением пальцем"></textarea>
+<div class="row">
+<button id="go" class="go">Создать</button>
+<button id="tab">Показать код</button>
+<button id="run" hidden>Запустить</button>
+<button id="fresh">Новый проект</button>
+</div>
+<input id="key" type="password" aria-label="API-ключ" placeholder="API-ключ Anthropic (для «Создать»)">
+<p id="msg" role="status"></p>
+<iframe id="view" sandbox="allow-scripts" title="Превью"></iframe>
+<textarea id="code" hidden spellcheck="false" aria-label="Код"></textarea>
+</main>
+<footer>
+<canvas id="wave"></canvas>
+<iframe id="scf" title="SoundCloud" allow="autoplay" hidden></iframe>
+<div class="row" style="flex-wrap:nowrap"><input id="sc" type="url" aria-label="Ссылка SoundCloud" placeholder="https://soundcloud.com/… трек или плейлист"><button id="load">Загрузить</button><button id="off" aria-label="Выключить SoundCloud" hidden>✕</button></div>
+<div id="name">Лоу-фай генератор</div>
+<div class="row">
+<button id="prev" aria-label="Предыдущий трек">⏮</button>
+<button id="play" class="go">Играть</button>
+<button id="next" aria-label="Следующий трек">⏭</button>
+<label class="btn">+ Треки<input id="files" type="file" accept="audio/*" multiple hidden></label>
+<input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Громкость">
+</div>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+const tracks=[{name:'Лоу-фай генератор'}],audio=new Audio();
+let cur=0,loaded=-1,playing=false,ctx,out,an,synth,timer;
+function init(){
+  if(ctx)return;
+  ctx=new(window.AudioContext||window.webkitAudioContext)();
+  out=ctx.createGain();an=ctx.createAnalyser();an.fftSize=128;
+  out.gain.value=$('vol').value;
+  out.connect(an);an.connect(ctx.destination);
+  ctx.createMediaElementSource(audio).connect(out);
+}
+function tone(f,t,d,v,type){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);
+  g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g);g.connect(synth);o.start(t);o.stop(t+d);
+}
+function lofi(){
+  synth=ctx.createGain();synth.connect(out);
+  const chords=[[220,261.6,329.6,392],[174.6,220,261.6,329.6],[130.8,196,246.9,329.6],[196,246.9,293.7,329.6]];
+  const d=60/76/2;let step=0,t=ctx.currentTime+.05;
+  timer=setInterval(()=>{
+    if(t<ctx.currentTime)t=ctx.currentTime+.05;
+    while(t<ctx.currentTime+.2){
+      const i=step%8,c=chords[(step>>3)%4];
+      if(i==0){c.forEach(f=>tone(f,t,d*8,.07,'triangle'));tone(c[0]/2,t,d*6,.16,'sine')}
+      if(i==0||i==5)tone(60,t,.25,.4,'sine');
+      if(i==2||i==6)tone(180,t,.1,.07,'square');
+      tone(7000,t,.03,.01,'square');
+      if(Math.random()<.3)tone(c[Math.random()*4|0]*2,t,d*2,.06,'sine');
+      step++;t+=d;
+    }
+  },25);
+}
+function ui(){$('play').textContent=playing?'Пауза':'Играть';$('name').textContent=scOn?'SoundCloud':tracks[cur].name}
+function load(){
+  clearInterval(timer);if(synth)synth.disconnect();audio.pause();
+  loaded=cur;
+  if(cur){audio.src=tracks[cur].url;audio.play().catch(()=>{playing=false;ui()})}else lofi();
+}
+function jump(n){if(scOn){n<0?w.prev():w.next();return}cur=(cur+n+tracks.length)%tracks.length;init();ctx.resume();playing=true;load();ui()}
+$('play').onclick=()=>{
+  if(scOn){w.toggle();return}
+  init();
+  if(playing){cur?audio.pause():ctx.suspend();playing=false}
+  else{ctx.resume();playing=true;if(loaded!==cur)load();else if(cur)audio.play()}
+  ui();
+};
+$('prev').onclick=()=>jump(-1);
+$('next').onclick=()=>jump(1);
+$('vol').oninput=e=>{if(out)out.gain.value=e.target.value;if(w)w.setVolume(e.target.value*100)};
+audio.onended=()=>jump(1);
+audio.onerror=()=>{playing=false;ui();$('name').textContent='Файл не открылся, выберите другой'};
+$('files').onchange=e=>{
+  const list=[...e.target.files];if(!list.length)return;
+  if(scOn)scOff();
+  cur=tracks.length;
+  list.forEach(f=>tracks.push({name:f.name,url:URL.createObjectURL(f)}));
+  jump(0);
+};
+let w=null,scOn=false;
+const title=()=>w.getCurrentSound(t=>{if(t&&scOn)$('name').textContent=t.title});
+function scOff(){w.pause();scOn=false;playing=false;$('scf').hidden=$('off').hidden=true;ui()}
+$('off').onclick=scOff;
+$('load').onclick=()=>{
+  const u=$('sc').value.trim();
+  if(!/^https:\/\/([\w-]+\.)?soundcloud\.com\//.test(u)){$('name').textContent='Вставьте ссылку на soundcloud.com';return}
+  if(!window.SC){$('name').textContent='SoundCloud не загрузился, проверьте сеть';return}
+  clearInterval(timer);if(synth)synth.disconnect();audio.pause();loaded=-1;
+  scOn=true;playing=false;$('scf').hidden=$('off').hidden=false;ui();
+  if(w){w.load(u,{auto_play:true,callback:title});return}
+  $('scf').src='https://w.soundcloud.com/player/?auto_play=true&url='+encodeURIComponent(u);
+  w=SC.Widget($('scf'));
+  w.bind(SC.Widget.Events.READY,()=>{w.setVolume($('vol').value*100);title()});
+  w.bind(SC.Widget.Events.PLAY,()=>{playing=true;ui();title()});
+  w.bind(SC.Widget.Events.PAUSE,()=>{playing=false;ui()});
+};
+const cv=$('wave'),g=cv.getContext('2d'),data=new Uint8Array(64);
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function draw(now){
+  requestAnimationFrame(draw);
+  cv.width=cv.clientWidth;cv.height=46;
+  if(an)an.getByteFrequencyData(data);
+  g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
+  g.lineWidth=3;g.beginPath();
+  for(let x=0;x<=cv.width;x+=3){
+    const a=playing&&!still?(scOn?.5+.4*Math.sin(x/37+now/170):data[x/cv.width*40|0]/255):0;
+    g.lineTo(x,23+Math.sin(x/14+(still?0:(now||0)/300))*(2+a*19));
+  }
+  g.stroke();
+})();
+
+const starter=`<body style="font:20px system-ui;display:grid;place-items:center;height:90vh;margin:0;background:#17123a"><button style="font:inherit;padding:16px 24px;border-radius:99px;border:0" onclick="document.body.style.background='hsl('+Math.random()*360+' 60% 30%)'">Поймать вайб</button>`;
+const code=$('code'),view=$('view'),msg=$('msg');
+let sample=null,abort=null,sure=false;
+try{code.value=localStorage.getItem('vv-code')||starter}catch(e){code.value=starter}
+function run(){view.srcdoc=code.value;try{localStorage.setItem('vv-code',code.value)}catch(e){}}
+function show(c){code.hidden=!c;view.hidden=c;$('run').hidden=!c;$('tab').textContent=c?'Показать превью':'Показать код'}
+run();
+$('tab').onclick=()=>show(code.hidden);
+$('run').onclick=()=>{run();show(false)};
+$('fresh').onclick=()=>{
+  if(abort)return;
+  if(!sure){sure=true;$('fresh').textContent='Стереть код?';setTimeout(()=>{sure=false;$('fresh').textContent='Новый проект'},3000);return}
+  code.value=starter;run();show(false);
+};
+try{$('key').value=localStorage.getItem('vv-key')||''}catch(e){}
+$('key').onchange=()=>{try{localStorage.setItem('vv-key',$('key').value.trim())}catch(e){}};
+sample=async(prompt,{signal})=>{
+  const key=$('key').value.trim();
+  if(!key)throw{code:'nokey'};
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-6',max_tokens:8000,messages:[{role:'user',content:prompt}]})});
+  const j=await res.json();
+  if(!res.ok)throw{message:j.error&&j.error.message};
+  return{text:j.content.filter(c=>c.type==='text').map(c=>c.text).join(''),truncated:j.stop_reason==='max_tokens'};
+};
+const clean=s=>s.replace(/^\s*```\w*\n?/,'').replace(/```\s*$/,'');
+$('go').onclick=async()=>{
+  if(abort){abort.abort();return}
+  const want=$('ask').value.trim();
+  if(!want){msg.textContent='Опишите, что сделать.';return}
+  if(!sample){msg.textContent='Claude сейчас недоступен. Подождите немного и нажмите ещё раз.';return}
+  const old=code.value;
+  abort=new AbortController();$('go').textContent='Стоп';msg.textContent='Пишу код…';show(true);
+  try{
+    const r=await sample(`Напиши один самодостаточный HTML-файл (CSS и JS внутри, без внешних ресурсов и localStorage), удобный на телефоне. Верни только код. Если просьба про правку, измени текущий код.\n\nТекущий код:\n${old}\n\nПросьба: ${want}`,{signal:abort.signal,cache:false,onText:({text})=>{code.value=clean(text)}});
+    code.value=clean(r.text);run();show(false);
+    msg.textContent=r.truncated?'Код обрезался. Попросите версию попроще.':'Готово.';
+  }catch(e){
+    code.value=old;
+    msg.textContent=abort.signal.aborted?'Остановлено.':e.code==='nokey'?'Введите API-ключ в поле выше.':e.code==='rate_limited'?'Слишком часто. Подождите минуту.':e.code==='not_granted'?'Без разрешения Claude не сможет писать код.':'Не получилось: '+(e.message||'нет связи');
+  }finally{abort=null;$('go').textContent='Создать'}
+};
+</script>
+</body>
+</html>
