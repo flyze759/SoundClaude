@@ -171,7 +171,7 @@ function init(){
 }
 function ui(){$('play').textContent=playing?'Пауза':'Играть';if(!scOn)$('name').textContent=tracks[cur]?tracks[cur].name:'Ничего не играет'}
 function load(){
-  loaded=cur;audio.src=tracks[cur].url;audio.play().catch(()=>{playing=false;ui()});
+  loaded=cur;window.vvArt='';window.vvPos=0;window.vvDur=0;audio.src=tracks[cur].url;audio.play().catch(()=>{playing=false;ui()});
 }
 function jump(n){
   if(scOn){if(w)n<0?w.prev():w.next();return}
@@ -249,7 +249,12 @@ const say=t=>{$('name').textContent=t};
 function mark(){
   if(!w)return;const me=w;
   me.getCurrentSoundIndex(i=>{if(me===w&&scOn)[...$('list').children].forEach((b,k)=>b.setAttribute('aria-current',k===i))});
-  me.getCurrentSound(t=>{if(me===w&&scOn&&t&&t.title)say(t.title)});
+  me.getCurrentSound(t=>{
+    if(me!==w||!scOn||!t)return;
+    window.vvArt=fix(t.artwork_url||(t.user&&t.user.avatar_url));window.vvDur=t.duration||0;
+    if(t.title)say(t.title);
+    tell();
+  });
 }
 // Виджет отдаёт названия треков плейлиста не сразу, поэтому переспрашиваем
 function list(me,left){
@@ -276,6 +281,7 @@ let holding=false;
 $('seek').oninput=()=>{holding=true};
 $('seek').onchange=e=>{holding=false;const me=w;if(me)me.getDuration(d=>me.seekTo(d*e.target.value))};
 function drop(){
+  window.vvArt='';window.vvPos=0;window.vvDur=0;
   progress(0);
   holding=false;$('bar').hidden=true;$('seek').value=0;$('pos').textContent='0:00';
   clearTimeout(guard);w=null;sounds=[];$('list').textContent='';$('list').hidden=true;
@@ -365,7 +371,7 @@ function open(u){
   me.bind(SC.Widget.Events.PLAY,()=>{if(me!==w)return;clearTimeout(guard);playing=true;ui();mark()});
   me.bind(SC.Widget.Events.PAUSE,()=>{if(me!==w)return;playing=false;ui()});
   me.bind(SC.Widget.Events.ERROR,bad);
-  me.bind(SC.Widget.Events.PLAY_PROGRESS,e=>{if(me!==w)return;progress(e.relativePosition);if(holding)return;$('seek').value=e.relativePosition;$('pos').textContent=time(e.currentPosition)});
+  me.bind(SC.Widget.Events.PLAY_PROGRESS,e=>{if(me!==w)return;progress(e.relativePosition);window.vvPos=e.currentPosition;tell();if(holding)return;$('seek').value=e.relativePosition;$('pos').textContent=time(e.currentPosition)});
 }
 async function loadLink(){
   const m=$('sc').value.match(/(https?:\/\/)?(([\w-]+\.)?soundcloud\.com\/[^\s"'<>]+)/i);
@@ -406,14 +412,29 @@ let last=0,flat=false;
 
 // связь с уведомлением плеера в Android
 window.vvControl=a=>{
+  if(a.startsWith('seek:')){
+    const ms=+a.slice(5);window.vvPos=ms;
+    if(scOn){if(w)w.seekTo(ms)}else if(tracks.length)audio.currentTime=ms/1000;
+    return;
+  }
   if(a==='next'||a==='prev'){$(a).click();return}
   if(a==='toggle'||(a==='play')!==playing)$('play').click();
 };
-let told='';
+window.vvArt='';window.vvPos=0;window.vvDur=0;
+let told='',toldPos=0,toldAt=0;
 function tell(){
-  const s=JSON.stringify({title:$('name').textContent,playing});
-  if(window.vvNative&&s!==told){told=s;vvNative.postMessage(s)}
+  if(!window.vvNative)return;
+  const now=Date.now(),position=Math.round(window.vvPos)||0;
+  const state={title:$('name').textContent,playing,duration:Math.round(window.vvDur)||0,art:window.vvArt};
+  const s=JSON.stringify(state);
+  // позицию Android считает сам, поправляем только после перемотки и изредка
+  if(s===told&&Math.abs(position-toldPos-(playing?now-toldAt:0))<2000&&now-toldAt<10000)return;
+  told=s;toldPos=position;toldAt=now;
+  vvNative.postMessage(JSON.stringify({...state,position}));
 }
+['timeupdate','durationchange','seeked'].forEach(e=>audio.addEventListener(e,()=>{
+  if(scOn)return;window.vvPos=audio.currentTime*1000;window.vvDur=isFinite(audio.duration)?audio.duration*1000:0;tell();
+}));
 ['name','play'].forEach(id=>new MutationObserver(tell).observe($(id),{childList:true,characterData:true,subtree:true}));
 const starter='';
 new ResizeObserver(()=>{const f=document.querySelector('footer').offsetHeight;document.body.style.setProperty('--fh',f+'px');document.querySelector('main').style.paddingBottom=f+16+'px'}).observe(document.querySelector('footer'));

@@ -7,14 +7,21 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import java.net.URL
+import kotlin.concurrent.thread
 
 /** Держит приложение активным в фоне и показывает плеер в уведомлении. */
 class PlayerService : Service() {
@@ -23,6 +30,9 @@ class PlayerService : Service() {
         var control: ((String) -> Unit)? = null
         var title = ""
         var playing = false
+        var position = 0L
+        var duration = 0L
+        var art = ""
         private const val CHANNEL = "player"
         private const val ID = 1
     }
@@ -30,6 +40,9 @@ class PlayerService : Service() {
     private lateinit var session: MediaSession
     private lateinit var lock: PowerManager.WakeLock
     private var foreground = false
+    private var cover: Bitmap? = null
+    private var coverUrl = ""
+    private var shown = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -45,6 +58,11 @@ class PlayerService : Service() {
             override fun onPause() { control?.invoke("pause") }
             override fun onSkipToNext() { control?.invoke("next") }
             override fun onSkipToPrevious() { control?.invoke("prev") }
+            override fun onSeekTo(pos: Long) {
+                position = pos
+                control?.invoke("seek:$pos")
+                refresh()
+            }
             override fun onCustomAction(action: String, extras: Bundle?) {
                 if (action == "close") close()
             }
@@ -65,31 +83,68 @@ class PlayerService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Обложка грузится в отдельном потоке; пока её нет, показываем иконку приложения. */
+    private fun loadCover() {
+        if (art == coverUrl) return
+        val url = art
+        coverUrl = url
+        cover = null
+        if (!url.startsWith("https://")) return
+        thread {
+            val bitmap = try {
+                URL(url).openConnection().apply { connectTimeout = 10000; readTimeout = 10000 }
+                    .getInputStream().use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (instance === this && coverUrl == url && bitmap != null) {
+                    cover = bitmap
+                    shown = ""
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun picture(): Bitmap? = cover ?: BitmapFactory.decodeResource(resources, R.drawable.ic_fg)
+
     fun refresh() {
-        session.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "SoundClaude")
-                .build()
-        )
+        loadCover()
+        // метаданные и уведомление обновляем, только когда что-то изменилось
+        val key = "$title|$playing|$art|$duration|${cover != null}"
+        val changed = key != shown
+        shown = key
+        if (changed) {
+            session.setMetadata(
+                MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "SoundClaude")
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
+                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, picture())
+                    .build()
+            )
+        }
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
                         PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
-                        PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                        PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
                 )
                 .addCustomAction("close", "Закрыть", android.R.drawable.ic_menu_close_clear_cancel)
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                    1f
+                    position,
+                    if (playing) 1f else 0f,
+                    SystemClock.elapsedRealtime()
                 )
                 .build()
         )
         // не даём процессору засыпать, пока играет музыка
         if (playing) lock.acquire(6 * 60 * 60 * 1000L) else if (lock.isHeld) lock.release()
 
+        if (foreground && !changed) return
         val notification = build()
         if (foreground) {
             getSystemService(NotificationManager::class.java).notify(ID, notification)
@@ -124,6 +179,7 @@ class PlayerService : Service() {
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
             .setContentText("SoundClaude")
+            .setLargeIcon(picture())
             .setContentIntent(open)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)

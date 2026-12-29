@@ -124,6 +124,9 @@ class MainActivity : AppCompatActivity() {
         val state = JSONObject(data)
         PlayerService.title = state.optString("title")
         PlayerService.playing = state.optBoolean("playing")
+        PlayerService.position = state.optLong("position")
+        PlayerService.duration = state.optLong("duration")
+        PlayerService.art = state.optString("art")
         val service = PlayerService.instance
         if (service != null) {
             service.refresh()
