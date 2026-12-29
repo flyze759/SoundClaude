@@ -2,10 +2,12 @@ package app.vibevolna
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
@@ -16,8 +18,19 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+
+/** Пока играет музыка, страница не должна считать себя свёрнутой. */
+class BackgroundWebView(context: Context) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(if (PlayerService.playing) View.VISIBLE else visibility)
+    }
+}
 
 class MainActivity : AppCompatActivity() {
+    private lateinit var web: WebView
     private var pending: ValueCallback<Array<Uri>>? = null
 
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -34,7 +47,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val web = WebView(this)
+        web = BackgroundWebView(this)
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         val root = FrameLayout(this).apply { addView(web) }
         setContentView(root)
 
@@ -91,7 +105,54 @@ class MainActivity : AppCompatActivity() {
                 moveTaskToBack(true)
             }
         })
+        // Сообщения принимаются только от главной страницы: превью и SoundCloud доступа не имеют
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                web, "vvNative", setOf("https://appassets.androidplatform.net")
+            ) { _, message, _, isMainFrame, _ ->
+                val data = message.data
+                if (isMainFrame && data != null) onPlayer(data)
+            }
+        }
+        PlayerService.control = { action ->
+            web.post { web.evaluateJavascript("window.vvControl&&vvControl('$action')", null) }
+        }
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+    }
+
+    private fun onPlayer(data: String) {
+        val state = JSONObject(data)
+        PlayerService.title = state.optString("title")
+        PlayerService.playing = state.optBoolean("playing")
+        val service = PlayerService.instance
+        if (service != null) {
+            service.refresh()
+        } else if (PlayerService.playing) {
+            try {
+                startForegroundService(Intent(this, PlayerService::class.java))
+            } catch (_: IllegalStateException) {
+                // из фона Android может не разрешить запуск службы
+            }
+        }
+    }
+
+    // в фоне волну не рисуем
+    override fun onStart() {
+        super.onStart()
+        web.evaluateJavascript("window.vvHidden=false", null)
+    }
+
+    override fun onStop() {
+        web.evaluateJavascript("window.vvHidden=true", null)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        PlayerService.control = null
+        PlayerService.playing = false
+        stopService(Intent(this, PlayerService::class.java))
+        web.destroy()
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

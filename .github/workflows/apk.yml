@@ -17,6 +17,6 @@ jobs:
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v6
         with:
-          name: vibevolna-apk
+          name: SoundClaude-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
