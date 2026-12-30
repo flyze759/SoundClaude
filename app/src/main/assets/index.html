@@ -155,6 +155,8 @@ body:not(.full) #prev,body:not(.full) #next{width:68px;height:60px;border-radius
 body:not(.full) #play{min-width:132px;height:60px;border-radius:30px;font-size:20px}
 body:not(.full) footer.min #list,body:not(.full) footer.min #bar{display:none}
 body:not(.full) footer.min #name{font-size:16px;margin:0}
+footer{touch-action:none}
+#list{touch-action:pan-y;overscroll-behavior:contain}
 </style>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 </head>
@@ -293,6 +295,25 @@ function fold(min,smooth){
 }
 $('fold').onclick=()=>fold(!document.querySelector('footer').classList.contains('min'),true);
 try{if(localStorage.getItem('vv-min'))fold(true)}catch(e){}
+// свайп по плееру: вниз — свернуть, вверх — развернуть
+(()=>{
+  const f=document.querySelector('footer');let start=null;
+  f.addEventListener('touchstart',e=>{
+    const t=e.touches[0];
+    // ползунок не трогаем, а прокрученный список сначала листается к началу
+    start=e.touches.length>1||e.target.closest('#seek')?null:
+      {x:t.clientX,y:t.clientY,scrolled:!!e.target.closest('#list')&&$('list').scrollTop>2};
+  },{passive:true});
+  f.addEventListener('touchcancel',()=>start=null,{passive:true});
+  f.addEventListener('touchend',e=>{
+    if(!start||document.body.classList.contains('full')||f.classList.contains('idle'))return;
+    const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,was=start;start=null;
+    if(Math.abs(dy)<40||Math.abs(dy)<Math.abs(dx)*1.3)return;
+    const min=dy>0;
+    if(min&&was.scrolled)return;
+    if(min!==f.classList.contains('min'))fold(min,true);
+  },{passive:true});
+})();
 bands.forEach((b,i)=>{
   const l=document.createElement('label'),n=document.createElement('span'),r=document.createElement('input'),o=document.createElement('output');
   n.textContent=b[2];r.type='range';r.min=-12;r.max=12;r.step=1;r.setAttribute('aria-label','Эквалайзер '+b[2]);
