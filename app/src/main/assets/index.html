@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Музыкальный плеер и песочница для вайбкодинга на одной странице. Можно слушать встроенный лоу-фай или свои аудиофайлы и просить Claude писать мини-приложения с живым превью.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@700&display=swap">
 <style>
-:root{--bg:#000;--panel:#101010;--ink:#fff;--mute:#9b9b9b;--line:#2a2a2a;--acc:#ff5500;--on:#000;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--bg:#000;--panel:#101010;--ink:#fff;--mute:#9b9b9b;--line:#2a2a2a;--acc:#ff5500;--g1:#ff8a1f;--g2:#ff3d00;--on:#000;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Golos Text',system-ui,sans-serif}
@@ -41,7 +41,7 @@ input:not([type=range]):not([type=file]){flex:1;min-width:0;width:100%;backgroun
 #pl{margin:14px 0}
 #pl p{color:var(--mute);text-align:center;margin:24px 0}
 #pl .item{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 6px;padding:8px;border:0;border-radius:12px;background:var(--panel);text-align:left;font-weight:400;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#pl .art{flex:none;width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,#ff8a1f,#ff3d00) center/cover}
+#pl .art{flex:none;width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,var(--g1),var(--g2)) center/cover}
 #pl .title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pl .confirm{display:flex;gap:8px;margin:0 0 6px}
 #pl .confirm button{flex:1}
@@ -90,7 +90,7 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 #chips{display:flex;gap:8px;overflow-x:auto;margin:8px 0 0;scrollbar-width:none}
 #chips::-webkit-scrollbar{display:none}
 #chips button{flex:none;font-size:13px;font-weight:400;padding:6px 14px}
-#histbtn{position:absolute;top:10px;left:12px;width:44px;height:44px;padding:0;font-size:20px}
+#histbtn{display:flex;align-items:center;justify-content:center;position:absolute;top:10px;left:12px;width:44px;height:44px;padding:0;font-size:20px}
 #export{display:flex;gap:8px;margin:8px 0}
 #export[hidden]{display:none}
 #export button{flex:1;padding-left:6px;padding-right:6px}
@@ -115,12 +115,19 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 #list button[aria-current=true]{box-shadow:inset 0 0 0 1px var(--acc)}
 @keyframes bar{to{transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){#pl .item.live .art i{animation:none}}
+:root[data-theme=violet]{--acc:#9d6bff;--g1:#b794ff;--g2:#7c3aed}
+:root[data-theme=green]{--acc:#22c55e;--g1:#5ee08a;--g2:#12a150}
+:root[data-theme=white]{--acc:#fff;--g1:#fff;--g2:#bdbdbd}
+#themes{display:flex;gap:6px}
+#themes button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 2px;border-radius:12px;font-size:12px;font-weight:400}
+#themes i{display:block;width:26px;height:26px;border-radius:50%;background:var(--c)}
+#themes button[aria-pressed=true]{border-color:var(--c);border-width:2px}
 </style>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 </head>
 <body>
 <main>
-<button id="histbtn" aria-label="История проектов">🕘</button>
+<button id="histbtn" aria-label="История проектов"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.54 7.12A8.5 8.5 0 1 1 5.14 16.25"/><path d="M2.9 9.7L4.2 4.4L8.4 9.3Z" fill="currentColor" stroke-width="1"/><path d="M12.5 7.8V12.3L15.6 15.4"/></svg></button>
 <button id="gear" aria-label="Настройки">⚙</button>
 <h1><img src="logo.png" alt="SoundClaude"></h1>
 <textarea id="ask" rows="3" aria-label="Что накодить" placeholder="Что накодить? Например: «змейка» с управлением пальцем"></textarea>
@@ -160,6 +167,13 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 <label for="key">Адрес Worker или ключ API для кнопки «Создать»</label>
 <input id="key" type="password" autocomplete="off">
 <div class="row"><button id="peek">Показать</button></div>
+<h3>Цвет интерфейса</h3>
+<div id="themes">
+<button data-theme-name="orange" style="--c:#ff5500"><i></i>Оранж.</button>
+<button data-theme-name="violet" style="--c:#9d6bff"><i></i>Фиолет.</button>
+<button data-theme-name="green" style="--c:#22c55e"><i></i>Зелёный</button>
+<button data-theme-name="white" style="--c:#fff"><i></i>Белый</button>
+</div>
 <h3>Эквалайзер</h3>
 <p class="note">Работает только для файлов, добавленных через «+ Треки». На звук SoundCloud не влияет.</p>
 <div id="eq"></div>
@@ -372,7 +386,7 @@ function cards(){
     }
     const o=document.createElement('button'),art=document.createElement('span'),t=document.createElement('span');
     o.className='item';art.className='art';art.innerHTML='<i></i><i></i><i></i>';o.dataset.url=item.url;t.className='title';t.textContent=item.title;
-    const pic=cover(item);if(pic)art.style.backgroundImage='url("'+pic.replace(/"/g,'%22')+'"),linear-gradient(135deg,#ff8a1f,#ff3d00)';
+    const pic=cover(item);if(pic)art.style.backgroundImage='url("'+pic.replace(/"/g,'%22')+'"),linear-gradient(135deg,var(--g1),var(--g2))';
     o.title='Долгое нажатие — удалить';o.append(art,t);
     let timer,held=false,x=0,y=0;
     const ask=()=>{held=true;clearTimeout(timer);asking=item;cards()};
@@ -440,7 +454,20 @@ $('load').onclick=loadLink;
 $('sc').onkeydown=e=>{if(e.key==='Enter')loadLink()};
 const cv=$('wave'),g=cv.getContext('2d'),data=new Uint8Array(64);
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
+let acc='';
+function theme(name){
+  if(!['orange','violet','green','white'].includes(name))name='orange';
+  document.documentElement.dataset.theme=name;
+  document.querySelector('h1 img').src=name==='orange'?'logo.png':'logo-'+name+'.png';
+  document.querySelectorAll('#themes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.themeName===name));
+  acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
+  try{localStorage.setItem('vv-theme',name)}catch(e){}
+  if(window.vvNative)vvNative.postMessage(JSON.stringify({type:'theme',name}));
+}
+document.querySelectorAll('#themes button').forEach(b=>b.onclick=()=>{theme(b.dataset.themeName);flat=false});
+let saved_theme='orange';
+try{saved_theme=localStorage.getItem('vv-theme')||'orange'}catch(e){}
+theme(saved_theme);
 let last=0,flat=false;
 (function draw(now=0){
   requestAnimationFrame(draw);

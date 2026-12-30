@@ -1,5 +1,7 @@
 package app.vibevolna
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ContentValues
 import android.os.Build
@@ -38,6 +40,7 @@ class BackgroundWebView(context: Context) : WebView(context) {
 }
 
 class MainActivity : AppCompatActivity() {
+    private val THEMES = listOf("orange", "violet", "green", "white")
     private lateinit var web: WebView
     private var pending: ValueCallback<Array<Uri>>? = null
 
@@ -160,10 +163,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun artFor(theme: String) = when (theme) {
+        "violet" -> R.drawable.ic_fg_violet
+        "green" -> R.drawable.ic_fg_green
+        "white" -> R.drawable.ic_fg_white
+        else -> R.drawable.ic_fg
+    }
+
+    /** Значок на рабочем столе меняем при сворачивании, чтобы не мешать работе. */
+    private fun applyIcon() {
+        val chosen = getPreferences(MODE_PRIVATE).getString("theme", "orange") ?: "orange"
+        // сначала включаем новый, потом выключаем остальные, чтобы значок не пропадал
+        for (name in listOf(chosen) + THEMES.filter { it != chosen }) {
+            val component = ComponentName(this, "app.vibevolna.Icon_$name")
+            val state = if (name == chosen) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+        }
+    }
+
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun onPlayer(data: String) {
         val state = JSONObject(data)
+        if (state.optString("type") == "theme") {
+            val name = state.optString("name")
+            if (name in THEMES) {
+                getPreferences(MODE_PRIVATE).edit().putString("theme", name).apply()
+                PlayerService.defaultArt = artFor(name)
+            }
+            return
+        }
         if (state.has("type")) {
             export(state.optString("type"), state.optString("name"), state.optString("code"))
             return
@@ -193,6 +223,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         web.evaluateJavascript("window.vvHidden=true", null)
+        applyIcon()
         super.onStop()
     }
 

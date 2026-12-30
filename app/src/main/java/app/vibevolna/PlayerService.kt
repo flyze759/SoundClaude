@@ -33,6 +33,7 @@ class PlayerService : Service() {
         var position = 0L
         var duration = 0L
         var art = ""
+        var defaultArt = 0
         private const val CHANNEL = "player"
         private const val ID = 1
     }
@@ -107,7 +108,7 @@ class PlayerService : Service() {
         }
     }
 
-    private fun picture(): Bitmap? = cover ?: BitmapFactory.decodeResource(resources, R.drawable.ic_fg)
+    private fun picture(): Bitmap? = cover ?: BitmapFactory.decodeResource(resources, if (defaultArt != 0) defaultArt else R.drawable.ic_fg)
 
     fun refresh() {
         loadCover()
