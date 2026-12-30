@@ -54,7 +54,7 @@ body.full footer #name{flex:1;min-width:0;text-align:left;overflow:hidden;text-o
 body.full footer .row{flex:none;flex-wrap:nowrap;gap:6px;margin:0}
 body.full #exit{display:block}
 main{position:relative}
-#gear{position:absolute;top:10px;right:12px;width:44px;height:44px;padding:0;font-size:22px}
+#gear{display:flex;align-items:center;justify-content:center;position:absolute;top:10px;right:12px;width:44px;height:44px;padding:0;font-size:22px}
 #set:focus{outline:none}
 #set{width:min(92vw,440px);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px}
 #set::backdrop{background:rgba(0,0,0,.75)}
@@ -122,21 +122,27 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 #themes button{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 2px;border-radius:12px;font-size:12px;font-weight:400}
 #themes i{display:block;width:26px;height:26px;border-radius:50%;background:var(--c)}
 #themes button[aria-pressed=true]{border-color:var(--c);border-width:2px}
+.hidden-app *{animation-play-state:paused!important;transition:none!important}
+#chipwrap{position:relative}
+#chipwrap::after{content:"";position:absolute;top:0;bottom:0;right:0;width:44px;background:linear-gradient(90deg,transparent,var(--bg));pointer-events:none;transition:opacity .2s}
+#chipwrap.end::after{opacity:0}
+footer.min.idle #fold{display:none}
+footer.min.idle{padding-top:8px}
 </style>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 </head>
 <body>
 <main>
-<button id="histbtn" aria-label="История проектов"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.54 7.12A8.5 8.5 0 1 1 5.14 16.25"/><path d="M2.9 9.7L4.2 4.4L8.4 9.3Z" fill="currentColor" stroke-width="1"/><path d="M12.5 7.8V12.3L15.6 15.4"/></svg></button>
-<button id="gear" aria-label="Настройки">⚙</button>
+<button id="histbtn" aria-label="История проектов"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.54 7.12A8.5 8.5 0 1 1 5.14 16.25"/><path d="M2.9 9.7L4.2 4.4L8.4 9.3Z" fill="currentColor" stroke-width="1"/><path d="M12.5 7.8V12.3L15.6 15.4"/></svg></button>
+<button id="gear" aria-label="Настройки"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.08 4.85L10.44 2.12L13.56 2.12L13.92 4.85L15.70 5.59L17.88 3.91L20.09 6.12L18.41 8.30L19.15 10.08L21.88 10.44L21.88 13.56L19.15 13.92L18.41 15.70L20.09 17.88L17.88 20.09L15.70 18.41L13.92 19.15L13.56 21.88L10.44 21.88L10.08 19.15L8.30 18.41L6.12 20.09L3.91 17.88L5.59 15.70L4.85 13.92L2.12 13.56L2.12 10.44L4.85 10.08L5.59 8.30L3.91 6.12L6.12 3.91L8.30 5.59Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
 <h1><img src="logo.png" alt="SoundClaude"></h1>
 <textarea id="ask" rows="3" aria-label="Что накодить" placeholder="Что накодить? Например: «змейка» с управлением пальцем"></textarea>
-<div id="chips" aria-label="Быстрые идеи">
+<div id="chipwrap"><div id="chips" aria-label="Быстрые идеи">
 <button data-ask="Сделай простую 2D-игру с управлением пальцем">Игра 2D</button>
 <button data-ask="Сделай калькулятор с крупными кнопками">Калькулятор</button>
 <button data-ask="Сделай генератор паролей с выбором длины и кнопкой копирования">Генератор паролей</button>
 <button data-neon>Неон стиль</button>
-</div>
+</div></div>
 <button id="go" class="go">Создать</button>
 <div id="tools">
 <button id="tab">‹/› Код</button>
@@ -175,7 +181,7 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 <button data-theme-name="white" style="--c:#fff"><i></i>Белый</button>
 </div>
 <h3>Эквалайзер</h3>
-<p class="note">Работает только для файлов, добавленных через «+ Треки». На звук SoundCloud не влияет.</p>
+<p class="note">Работает только для файлов, добавленных кнопкой ＋ в разделе «Моя музыка». На звук SoundCloud не влияет.</p>
 <div id="eq"></div>
 <div class="row" id="presets"></div>
 <button id="done" class="go">Готово</button>
@@ -224,7 +230,7 @@ function init(){
   [ctx.createMediaElementSource(audio),pre,...filters,out].reduce((a,b)=>(a.connect(b),b));
   eqApply();
 }
-function ui(){nowPlaying();$('play').textContent=playing?'Пауза':'Играть';if(!scOn)$('name').textContent=tracks[cur]?tracks[cur].name:'Ничего не играет'}
+function ui(){document.querySelector('footer').classList.toggle('idle',!scOn&&!tracks.length);nowPlaying();$('play').textContent=playing?'Пауза':'Играть';if(!scOn)$('name').textContent=tracks[cur]?tracks[cur].name:'Ничего не играет'}
 function load(){
   loaded=cur;window.vvArt='';window.vvPos=0;window.vvDur=0;audio.src=tracks[cur].url;audio.play().catch(()=>{playing=false;ui()});
 }
@@ -497,6 +503,7 @@ window.vvControl=a=>{
   if(a==='toggle'||(a==='play')!==playing)$('play').click();
 };
 window.vvArt='';window.vvPos=0;window.vvDur=0;
+document.addEventListener('visibilitychange',()=>document.documentElement.classList.toggle('hidden-app',document.hidden));
 let told='',toldPos=0,toldAt=0;
 function tell(){
   if(!window.vvNative)return;
@@ -576,6 +583,8 @@ function sendFile(type){
 }
 $('save').onclick=()=>sendFile('save');
 $('share').onclick=()=>sendFile('share');
+const chipsEnd=()=>{const c=$('chips');$('chipwrap').classList.toggle('end',c.scrollLeft+c.clientWidth>=c.scrollWidth-2)};
+$('chips').onscroll=chipsEnd;window.addEventListener('resize',chipsEnd);
 document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>{
   if(abort)return;
   if(!$('key').value.trim()){msg.textContent='Откройте настройки ⚙ и введите адрес Worker или ключ.';return}
@@ -673,6 +682,7 @@ $('go').onclick=async()=>{
     msg.textContent=abort.signal.aborted?'Остановлено.':e.code==='nokey'?'Откройте настройки ⚙ и введите адрес Worker или ключ.':e.code==='rate_limited'?'Слишком часто. Подождите минуту.':e.code==='not_granted'?'Нет разрешения на этот запрос.':'Не получилось: '+(e.message||'нет связи');
   }finally{abort=null;$('go').textContent='Создать'}
 };
+ui();chipsEnd();
 </script>
 </body>
 </html>

@@ -32,13 +32,6 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
-/** Пока играет музыка, страница не должна считать себя свёрнутой. */
-class BackgroundWebView(context: Context) : WebView(context) {
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(if (PlayerService.playing) View.VISIBLE else visibility)
-    }
-}
-
 class MainActivity : AppCompatActivity() {
     private val THEMES = listOf("orange", "violet", "green", "white")
     private lateinit var web: WebView
@@ -58,15 +51,16 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        web = BackgroundWebView(this)
+        web = WebView(this)
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         val root = FrameLayout(this).apply { addView(web) }
         setContentView(root)
 
-        // Отступы только под вырез камеры и клавиатуру
+        // Отступы под строку состояния, вырез камеры и клавиатуру
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val i = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            val i = insets.getInsets(WindowInsetsCompat.Type.statusBars() or
+                    WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             view.setPadding(i.left, i.top, i.right, i.bottom)
             WindowInsetsCompat.CONSUMED
         }
@@ -178,7 +172,10 @@ class MainActivity : AppCompatActivity() {
             val component = ComponentName(this, "app.vibevolna.Icon_$name")
             val state = if (name == chosen) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            // лишний вызов заставил бы лаунчер перечитывать значки
+            if (packageManager.getComponentEnabledSetting(component) != state) {
+                packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            }
         }
     }
 
@@ -243,7 +240,10 @@ class MainActivity : AppCompatActivity() {
     private fun hideBars() {
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+            // строка состояния видна, нижняя навигация по-прежнему скрыта
+            hide(WindowInsetsCompat.Type.navigationBars())
+            show(WindowInsetsCompat.Type.statusBars())
+            isAppearanceLightStatusBars = false
         }
     }
 }
