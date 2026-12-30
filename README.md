@@ -25,7 +25,6 @@
 | :---: | :---: | :---: | 
 | <img src="Screenshot_2026-12-30-18-27-06-750_app.vibevolna.jpg" width="200"> | <img src="Screenshot_2026-12-30-18-04-30-206_app.vibevolna.jpg" width="200"> | <img src="Screenshot_2026-12-30-18-04-33-873_app.vibevolna.jpg" width="200"> | 
 
-*(Чтобы картинки отобразились, создайте в репозитории папку `assets/`, загрузите туда свои 4 промо-баннера и замените ссылки в таблице на `assets/banner1.png` и т.д.)*
 
 ## Основные возможности
 
