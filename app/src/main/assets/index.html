@@ -87,14 +87,49 @@ footer.min .row{justify-content:center}
 footer.min #name{text-align:center}
 *{-webkit-tap-highlight-color:transparent}
 button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
+#chips{display:flex;gap:8px;overflow-x:auto;margin:8px 0 0;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+#chips button{flex:none;font-size:13px;font-weight:400;padding:6px 14px}
+#histbtn{position:absolute;top:10px;left:12px;width:44px;height:44px;padding:0;font-size:20px}
+#export{display:flex;gap:8px;margin:8px 0}
+#export[hidden]{display:none}
+#export button{flex:1;padding-left:6px;padding-right:6px}
+#hist{width:min(92vw,440px);max-height:80%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px}
+#hist::backdrop{background:rgba(0,0,0,.75)}
+#hist:focus{outline:none}
+#hist h2{margin:0 0 10px;font-size:18px}
+#hist .row{flex-wrap:nowrap;gap:6px;margin:0 0 6px}
+#hist .row .pick{flex:1;min-width:0;text-align:left;border-radius:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+#hist .row .pick.cur{border-color:var(--acc)}
+#hist .wide{display:block;width:100%;min-height:44px;margin-top:10px}
+#pl .art{position:relative}
+#pl .art i{display:none;position:absolute;bottom:12px;width:5px;height:22px;border-radius:2px;background:#fff;box-shadow:0 0 4px #000;transform-origin:bottom;transform:scaleY(.35)}
+#pl .art i:nth-child(1){left:12px}
+#pl .art i:nth-child(2){left:21px}
+#pl .art i:nth-child(3){left:30px}
+#pl .item.now{box-shadow:inset 0 0 0 1.5px var(--acc)}
+#pl .item.now .art i{display:block}
+#pl .item.live .art i{animation:bar .8s ease-in-out infinite alternate}
+#pl .item.live .art i:nth-child(2){animation-delay:-.5s}
+#pl .item.live .art i:nth-child(3){animation-delay:-.25s}
+#list button[aria-current=true]{box-shadow:inset 0 0 0 1px var(--acc)}
+@keyframes bar{to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){#pl .item.live .art i{animation:none}}
 </style>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 </head>
 <body>
 <main>
+<button id="histbtn" aria-label="История проектов">🕘</button>
 <button id="gear" aria-label="Настройки">⚙</button>
 <h1><img src="logo.png" alt="SoundClaude"></h1>
 <textarea id="ask" rows="3" aria-label="Что накодить" placeholder="Что накодить? Например: «змейка» с управлением пальцем"></textarea>
+<div id="chips" aria-label="Быстрые идеи">
+<button data-ask="Сделай простую 2D-игру с управлением пальцем">Игра 2D</button>
+<button data-ask="Сделай калькулятор с крупными кнопками">Калькулятор</button>
+<button data-ask="Сделай генератор паролей с выбором длины и кнопкой копирования">Генератор паролей</button>
+<button data-neon>Неон стиль</button>
+</div>
 <button id="go" class="go">Создать</button>
 <div id="tools">
 <button id="tab">‹/› Код</button>
@@ -102,11 +137,17 @@ button:active,.btn:active{filter:brightness(1.3);transform:scale(.97)}
 <button id="fresh">＋ Новый</button>
 </div>
 <p id="msg" role="status"></p>
+<div id="export" hidden><button id="save">⭳ Сохранить .html</button><button id="share">↗ Поделиться</button></div>
 <div id="plhead"><h2>Моя музыка</h2><button id="plus" aria-label="Добавить плейлист или трек">＋</button></div>
 <section id="pl" aria-label="Плейлисты"></section>
 <iframe id="view" sandbox="allow-scripts" title="Превью"></iframe>
 <textarea id="code" hidden spellcheck="false" aria-label="Код"></textarea>
 </main>
+<dialog id="hist" tabindex="-1" autofocus aria-label="История проектов">
+<h2>История проектов</h2>
+<div id="histlist"></div>
+<button id="histclose" class="wide">Закрыть</button>
+</dialog>
 <dialog id="addbox" tabindex="-1" autofocus aria-label="Добавить музыку">
 <h2>Добавить музыку</h2>
 <input id="addurl" type="text" inputmode="url" aria-label="Ссылка SoundCloud" placeholder="Ссылка на плейлист или трек SoundCloud">
@@ -169,7 +210,7 @@ function init(){
   [ctx.createMediaElementSource(audio),pre,...filters,out].reduce((a,b)=>(a.connect(b),b));
   eqApply();
 }
-function ui(){$('play').textContent=playing?'Пауза':'Играть';if(!scOn)$('name').textContent=tracks[cur]?tracks[cur].name:'Ничего не играет'}
+function ui(){nowPlaying();$('play').textContent=playing?'Пауза':'Играть';if(!scOn)$('name').textContent=tracks[cur]?tracks[cur].name:'Ничего не играет'}
 function load(){
   loaded=cur;window.vvArt='';window.vvPos=0;window.vvDur=0;audio.src=tracks[cur].url;audio.play().catch(()=>{playing=false;ui()});
 }
@@ -330,7 +371,7 @@ function cards(){
       d.append(yes,no);box.append(d);return;
     }
     const o=document.createElement('button'),art=document.createElement('span'),t=document.createElement('span');
-    o.className='item';art.className='art';t.className='title';t.textContent=item.title;
+    o.className='item';art.className='art';art.innerHTML='<i></i><i></i><i></i>';o.dataset.url=item.url;t.className='title';t.textContent=item.title;
     const pic=cover(item);if(pic)art.style.backgroundImage='url("'+pic.replace(/"/g,'%22')+'"),linear-gradient(135deg,#ff8a1f,#ff3d00)';
     o.title='Долгое нажатие — удалить';o.append(art,t);
     let timer,held=false,x=0,y=0;
@@ -342,6 +383,14 @@ function cards(){
     o.oncontextmenu=e=>{e.preventDefault();if(!held)ask()};
     o.onclick=()=>{if(held)return;$('sc').value=item.url;loadLink()};
     box.append(o);
+  });
+  nowPlaying();
+}
+function nowPlaying(){
+  document.querySelectorAll('#pl .item').forEach(el=>{
+    const now=scOn&&!!w&&w.url===el.dataset.url;
+    el.classList.toggle('now',now);el.classList.toggle('live',now&&playing);
+    el.setAttribute('aria-current',now);
   });
 }
 // название и обложку берём из SoundCloud
@@ -446,7 +495,71 @@ let log=[];
 try{log=JSON.parse(localStorage.getItem('vv-log'))||[]}catch(e){}
 function remember(list){log=list.slice(-8);try{localStorage.setItem('vv-log',JSON.stringify(log))}catch(e){}}
 function result(fresh){$('run').classList.toggle('ready',fresh);$('run').textContent=fresh?'▶ Открыть превью':'▶ Открыть'}
-function run(){$('ask').placeholder=code.value?'Что изменить в текущем проекте?':'Что накодить? Например: «змейка» с управлением пальцем';view.srcdoc=code.value;view.hidden=!code.value;$('run').hidden=!code.value;try{localStorage.setItem('vv-code',code.value)}catch(e){}}
+let hist=[],pid=null;
+try{hist=JSON.parse(localStorage.getItem('vv-hist'))||[];pid=localStorage.getItem('vv-id')}catch(e){}
+function storeHist(){
+  // если место кончилось, убираем самые старые проекты
+  while(true){
+    try{localStorage.setItem('vv-hist',JSON.stringify(hist));localStorage.setItem('vv-id',pid||'');return}
+    catch(e){if(hist.length<2)return;hist.pop()}
+  }
+}
+function keepCurrent(name){
+  if(!code.value.trim())return;
+  let item=pid?hist.find(x=>x.id===pid):hist.find(x=>x.code===code.value);
+  if(!item){
+    const title=/<title>([^<]+)<\/title>/i.exec(code.value);
+    item={id:pid||'p'+Date.now(),name:(name||log[0]||(title&&title[1])||'Без названия').slice(0,60)};
+  }
+  pid=item.id;item.code=code.value;item.log=log;item.t=Date.now();
+  hist=[item,...hist.filter(x=>x!==item)].slice(0,30);storeHist();
+}
+function reset(){code.value='';pid=null;remember([]);result(false);msg.textContent='';storeHist();run();show(false)}
+function drawHist(){
+  const box=$('histlist');box.textContent='';
+  if(!hist.length)box.textContent='Здесь появятся созданные проекты.';
+  hist.forEach(item=>{
+    const row=document.createElement('div'),pick=document.createElement('button'),del=document.createElement('button');
+    row.className='row';pick.className='pick'+(item.id===pid?' cur':'');
+    pick.textContent=new Date(item.t).toLocaleDateString('ru',{day:'numeric',month:'short'})+' · '+item.name;
+    pick.onclick=()=>{
+      if(abort)return;
+      keepCurrent();pid=item.id;code.value=item.code;remember(item.log||[]);result(false);msg.textContent='';
+      storeHist();run();show(false);$('hist').close();
+    };
+    del.textContent='✕';del.setAttribute('aria-label','Удалить проект '+item.name);
+    del.onclick=()=>{
+      if(del.textContent==='✕'){del.textContent='Удалить?';setTimeout(()=>del.textContent='✕',3000);return}
+      hist=hist.filter(x=>x!==item);
+      // открытый проект тоже закрываем, иначе он сохранится снова
+      if(item.id===pid&&!abort)reset();else storeHist();
+      drawHist();
+    };
+    row.append(pick,del);box.append(row);
+  });
+}
+$('histbtn').onclick=()=>{if(!abort)keepCurrent();drawHist();$('hist').showModal();$('hist').focus();move($('hist'),[{opacity:0,transform:'scale(.9)'},{opacity:1,transform:'none'}],220)};
+$('histclose').onclick=()=>$('hist').close();
+// экспорт работает только внутри приложения
+function sendFile(type){
+  if(!window.vvNative||!code.value.trim())return;
+  const item=hist.find(x=>x.id===pid);
+  const name=(item?item.name:'soundclaude').replace(/[\\/:*?"<>|\n]+/g,' ').trim().slice(0,40)||'soundclaude';
+  vvNative.postMessage(JSON.stringify({type,name:name+'.html',code:code.value}));
+}
+$('save').onclick=()=>sendFile('save');
+$('share').onclick=()=>sendFile('share');
+document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>{
+  if(abort)return;
+  if(!$('key').value.trim()){msg.textContent='Откройте настройки ⚙ и введите адрес Worker или ключ.';return}
+  if('neon' in b.dataset){
+    $('ask').value=code.value?'Переделай оформление в неоновом стиле':'Сделай часы в неоновом стиле на тёмном фоне';
+  }else{
+    keepCurrent();reset();$('ask').value=b.dataset.ask;
+  }
+  $('go').click();
+});
+function run(){$('export').hidden=!code.value||!window.vvNative;$('ask').placeholder=code.value?'Что изменить в текущем проекте?':'Что накодить? Например: «змейка» с управлением пальцем';view.srcdoc=code.value;view.hidden=!code.value;$('run').hidden=!code.value;try{localStorage.setItem('vv-code',code.value)}catch(e){}}
 function show(c){code.hidden=!c;view.hidden=c||!code.value;$('run').hidden=!code.value&&!c;$('tab').textContent=c?'Превью':'‹/› Код'}
 run();
 $('tab').onclick=()=>{show(code.hidden);const el=code.hidden?view:code;if(!el.hidden)move(el,[{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}])};
@@ -458,7 +571,7 @@ $('exit').onclick=()=>{
 $('fresh').onclick=()=>{
   if(abort)return;
   if(!sure){sure=true;$('fresh').textContent='Стереть код?';setTimeout(()=>{sure=false;$('fresh').textContent='＋ Новый'},3000);return}
-  code.value=starter;remember([]);result(false);$('ask').value='';msg.textContent='';run();show(false);
+  keepCurrent();$('ask').value='';reset();
 };
 try{$('key').value=localStorage.getItem('vv-key')||''}catch(e){}
 $('key').oninput=()=>{try{localStorage.setItem('vv-key',$('key').value.trim())}catch(e){}};
@@ -525,7 +638,8 @@ $('go').onclick=async()=>{
       return;
     }
     code.value=next;run();show(false);
-    remember(old?[...log,want]:[want]);$('ask').value='';result(true);
+    if(!old)pid='p'+Date.now();
+    remember(old?[...log,want]:[want]);keepCurrent(want);$('ask').value='';result(true);
     msg.textContent=r.truncated?'Код обрезался. Попросите версию попроще.':'';
   }catch(e){
     code.value=old;

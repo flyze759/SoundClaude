@@ -1,5 +1,13 @@
 package app.vibevolna
 
+import android.content.ClipData
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -120,8 +128,46 @@ class MainActivity : AppCompatActivity() {
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
+    /** Сохраняет проект в «Загрузки» или отдаёт его в другое приложение. */
+    private fun export(type: String, rawName: String, code: String) {
+        val name = rawName.replace(Regex("[\\\\/:*?\"<>|]"), " ").ifBlank { "soundclaude.html" }
+        try {
+            if (type == "share") {
+                val dir = File(cacheDir, "share").apply { mkdirs() }
+                val file = File(dir, name).apply { writeText(code) }
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/html")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(name, uri)
+                startActivity(Intent.createChooser(send, "Отправить проект"))
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/html")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException()
+                contentResolver.openOutputStream(uri)?.use { it.write(code.toByteArray()) }
+                    ?: throw IOException()
+                toast("Сохранено в «Загрузки»: $name")
+            } else {
+                toast("На этой версии Android используйте «Поделиться»")
+            }
+        } catch (_: Exception) {
+            toast("Не получилось сохранить файл")
+        }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
     private fun onPlayer(data: String) {
         val state = JSONObject(data)
+        if (state.has("type")) {
+            export(state.optString("type"), state.optString("name"), state.optString("code"))
+            return
+        }
         PlayerService.title = state.optString("title")
         PlayerService.playing = state.optBoolean("playing")
         PlayerService.position = state.optLong("position")
