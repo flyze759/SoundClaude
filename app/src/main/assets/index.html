@@ -64,7 +64,7 @@ main{position:relative}
 #set .note{margin:0 0 8px;color:var(--mute);font-size:13px}
 #eq label{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
 #eq span{flex:none;width:56px}
-#eq output{flex:none;width:44px;text-align:right;color:var(--mute)}
+#eq output{flex:none;width:58px;white-space:nowrap;text-align:right;color:var(--mute)}
 #set #eq input{flex:1;width:auto;min-width:0;margin:0;padding:0;border:0;background:none;accent-color:var(--acc)}
 #presets button{flex:1;padding-left:4px;padding-right:4px;font-size:13px}
 #tools #run.ready{flex:2;background:var(--acc);color:var(--on);border-color:var(--acc)}
@@ -157,6 +157,8 @@ body:not(.full) footer.min #list,body:not(.full) footer.min #bar{display:none}
 body:not(.full) footer.min #name{font-size:16px;margin:0}
 footer{touch-action:none}
 #list{touch-action:pan-y;overscroll-behavior:contain}
+body.kb footer{display:none}
+#hist .row input.pick{width:auto;margin:0}
 </style>
 <script src="https://w.soundcloud.com/player/api.js"></script>
 </head>
@@ -479,7 +481,12 @@ function cards(){
     o.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};
     o.onpointerup=o.onpointercancel=o.onpointerleave=stop;
     o.oncontextmenu=e=>{e.preventDefault();if(!held)ask()};
-    o.onclick=()=>{if(held)return;$('sc').value=item.url;loadLink()};
+    o.onclick=()=>{
+      if(held)return;
+      // уже открытый плейлист не перезагружаем, а просто продолжаем
+      if(scOn&&w&&w.url===item.url){w.play();return}
+      $('sc').value=item.url;loadLink();
+    };
     box.append(o);
   });
   nowPlaying();
@@ -514,7 +521,7 @@ function open(u){
   me.url=u.split(/[?#]/)[0];
   const bad=()=>{if(me!==w)return;clearTimeout(guard);say('Не открылось. Проверьте, что плейлист публичный, и вставьте полную ссылку из браузера')};
   guard=setTimeout(bad,15000);
-  me.bind(SC.Widget.Events.READY,()=>{if(me!==w)return;clearTimeout(guard);$('bar').hidden=false;me.setVolume($('vol').value*100);say('SoundCloud: нажмите «Играть»');add(u);list(me,15)});
+  me.bind(SC.Widget.Events.READY,()=>{if(me!==w)return;clearTimeout(guard);$('bar').hidden=false;me.setVolume($('vol').value*100);say('SoundCloud: нажмите «Играть»');me.play();add(u);list(me,15)});
   me.bind(SC.Widget.Events.PLAY,()=>{if(me!==w)return;clearTimeout(guard);playing=true;ui();mark()});
   me.bind(SC.Widget.Events.PAUSE,()=>{if(me!==w)return;playing=false;ui()});
   me.bind(SC.Widget.Events.ERROR,bad);
@@ -616,12 +623,17 @@ function storeHist(){
     catch(e){if(hist.length<2)return;hist.pop()}
   }
 }
+function titleOf(item){
+  if(item.renamed)return item.name;
+  const m=/<title>([^<]+)<\/title>/i.exec(item.code||'');
+  const t=m?new DOMParser().parseFromString(m[1],'text/html').body.textContent.trim():'';
+  return t&&!/^(document|untitled|title|документ)$/i.test(t)?t.slice(0,60):item.name;
+}
 function keepCurrent(name){
   if(!code.value.trim())return;
   let item=pid?hist.find(x=>x.id===pid):hist.find(x=>x.code===code.value);
   if(!item){
-    const title=/<title>([^<]+)<\/title>/i.exec(code.value);
-    item={id:pid||'p'+Date.now(),name:(name||log[0]||(title&&title[1])||'Без названия').slice(0,60)};
+    item={id:pid||'p'+Date.now(),name:(name||log[0]||'Без названия').slice(0,60)};
   }
   pid=item.id;item.code=code.value;item.log=log;item.t=Date.now();
   hist=[item,...hist.filter(x=>x!==item)].slice(0,30);storeHist();
@@ -633,13 +645,27 @@ function drawHist(){
   hist.forEach(item=>{
     const row=document.createElement('div'),pick=document.createElement('button'),del=document.createElement('button');
     row.className='row';pick.className='pick'+(item.id===pid?' cur':'');
-    pick.textContent=new Date(item.t).toLocaleDateString('ru',{day:'numeric',month:'short'})+' · '+item.name;
+    pick.textContent=new Date(item.t).toLocaleDateString('ru',{day:'numeric',month:'short'})+' · '+titleOf(item);
     pick.onclick=()=>{
       if(abort)return;
       keepCurrent();pid=item.id;code.value=item.code;remember(item.log||[]);result(false);msg.textContent='';
-      storeHist();run();show(false);$('hist').close();
+      storeHist();$('hist').close();$('run').click();
     };
-    del.textContent='✕';del.setAttribute('aria-label','Удалить проект '+item.name);
+    del.textContent='✕';del.setAttribute('aria-label','Удалить проект '+titleOf(item));
+    const edit=document.createElement('button');
+    edit.textContent='✎';edit.setAttribute('aria-label','Переименовать проект '+titleOf(item));
+    edit.onclick=()=>{
+      const input=document.createElement('input');input.value=titleOf(item);input.maxLength=60;input.className='pick';
+      input.setAttribute('aria-label','Новое название');
+      const done=()=>{
+        if(!input.isConnected)return;
+        const v=input.value.trim();
+        if(v&&v!==titleOf(item)){item.name=v;item.renamed=true;storeHist()}
+        drawHist();
+      };
+      input.onblur=done;input.onkeydown=e=>{if(e.key==='Enter')done()};
+      pick.replaceWith(input);input.focus();input.select();
+    };
     del.onclick=()=>{
       if(del.textContent==='✕'){del.textContent='Удалить?';setTimeout(()=>del.textContent='✕',3000);return}
       hist=hist.filter(x=>x!==item);
@@ -647,7 +673,7 @@ function drawHist(){
       if(item.id===pid&&!abort)reset();else storeHist();
       drawHist();
     };
-    row.append(pick,del);box.append(row);
+    row.append(pick,edit,del);box.append(row);
   });
 }
 $('histbtn').onclick=()=>{if(!abort)keepCurrent();drawHist();$('hist').showModal();$('hist').focus();move($('hist'),[{opacity:0,transform:'scale(.9)'},{opacity:1,transform:'none'}],220)};
@@ -656,11 +682,24 @@ $('histclose').onclick=()=>$('hist').close();
 function sendFile(type){
   if(!window.vvNative||!code.value.trim())return;
   const item=hist.find(x=>x.id===pid);
-  const name=(item?item.name:'soundclaude').replace(/[\\/:*?"<>|\n]+/g,' ').trim().slice(0,40)||'soundclaude';
+  const name=(item?titleOf(item):'soundclaude').replace(/[\\/:*?"<>|\n]+/g,' ').trim().slice(0,40)||'soundclaude';
   vvNative.postMessage(JSON.stringify({type,name:name+'.html',code:code.value}));
 }
 $('save').onclick=()=>sendFile('save');
 $('share').onclick=()=>sendFile('share');
+// клавиатура уменьшает окно: пока печатают, плеер прячем
+let tall=0,wide=0;
+function keyboard(){
+  if(innerWidth!==wide){wide=innerWidth;tall=0}
+  tall=Math.max(tall,innerHeight);
+  const a=document.activeElement;
+  const typing=!!a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!['range','file'].includes(a.type)));
+  document.body.classList.toggle('kb',typing&&tall-innerHeight>150);
+}
+window.addEventListener('resize',keyboard);
+document.addEventListener('focusin',keyboard);
+document.addEventListener('focusout',()=>setTimeout(keyboard,0));
+keyboard();
 const chipsEnd=()=>{const c=$('chips');$('chipwrap').classList.toggle('end',c.scrollLeft+c.clientWidth>=c.scrollWidth-2)};
 $('chips').onscroll=chipsEnd;window.addEventListener('resize',chipsEnd);
 document.querySelectorAll('#chips button').forEach(b=>b.onclick=()=>{
@@ -684,7 +723,6 @@ $('exit').onclick=()=>{
 };
 $('fresh').onclick=()=>{
   if(abort)return;
-  if(!sure){sure=true;$('fresh').textContent='Стереть код?';setTimeout(()=>{sure=false;$('fresh').textContent='＋ Новый'},3000);return}
   keepCurrent();$('ask').value='';reset();
 };
 try{$('key').value=localStorage.getItem('vv-key')||''}catch(e){}
@@ -755,6 +793,7 @@ $('go').onclick=async()=>{
     if(!old)pid='p'+Date.now();
     remember(old?[...log,want]:[want]);keepCurrent(want);$('ask').value='';result(true);
     msg.textContent=r.truncated?'Код обрезался. Попросите версию попроще.':'';
+    if(!r.truncated){document.activeElement.blur();$('run').click()}
   }catch(e){
     code.value=old;
     msg.textContent=abort.signal.aborted?'Остановлено.':e.code==='nokey'?'Откройте настройки ⚙ и введите адрес Worker или ключ.':e.code==='rate_limited'?'Слишком часто. Подождите минуту.':e.code==='not_granted'?'Нет разрешения на этот запрос.':'Не получилось: '+(e.message||'нет связи');
